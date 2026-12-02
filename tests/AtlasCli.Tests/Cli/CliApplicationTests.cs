@@ -42,8 +42,8 @@ public sealed class CliApplicationTests
             standardError);
 
         Assert.Equal(0, exitCode);
-        Assert.Contains("BB_<WORKSPACE>_GET_PR_REPORTS_TOKEN", standardOutput.ToString());
-        Assert.DoesNotContain("BB_<WORKSPACE>_GET_PR_TASKS_TOKEN", standardOutput.ToString());
+        Assert.Contains("BITBUCKET_<WORKSPACE>_TOKEN", standardOutput.ToString());
+        Assert.DoesNotContain("_GET_PR_", standardOutput.ToString());
         Assert.Equal(string.Empty, standardError.ToString());
     }
 
@@ -60,8 +60,8 @@ public sealed class CliApplicationTests
             standardError);
 
         Assert.Equal(0, exitCode);
-        Assert.Contains("BB_<WORKSPACE>_GET_PR_BRANCHES_TOKEN", standardOutput.ToString());
-        Assert.DoesNotContain("BB_<WORKSPACE>_GET_PR_REPORTS_TOKEN", standardOutput.ToString());
+        Assert.Contains("BITBUCKET_<WORKSPACE>_TOKEN", standardOutput.ToString());
+        Assert.DoesNotContain("_GET_PR_", standardOutput.ToString());
         Assert.Equal(string.Empty, standardError.ToString());
     }
 
@@ -78,8 +78,8 @@ public sealed class CliApplicationTests
             standardError);
 
         Assert.Equal(0, exitCode);
-        Assert.Contains("BB_<WORKSPACE>_GET_PR_DIFF_TOKEN", standardOutput.ToString());
-        Assert.DoesNotContain("BB_<WORKSPACE>_GET_PR_BRANCHES_TOKEN", standardOutput.ToString());
+        Assert.Contains("BITBUCKET_<WORKSPACE>_TOKEN", standardOutput.ToString());
+        Assert.DoesNotContain("_GET_PR_", standardOutput.ToString());
         Assert.Equal(string.Empty, standardError.ToString());
     }
 
@@ -96,8 +96,8 @@ public sealed class CliApplicationTests
             standardError);
 
         Assert.Equal(0, exitCode);
-        Assert.Contains("BB_<WORKSPACE>_GET_PR_PIPELINE_LOG_TOKEN", standardOutput.ToString());
-        Assert.DoesNotContain("BB_<WORKSPACE>_GET_PR_BRANCHES_TOKEN", standardOutput.ToString());
+        Assert.Contains("BITBUCKET_<WORKSPACE>_TOKEN", standardOutput.ToString());
+        Assert.DoesNotContain("_GET_PR_", standardOutput.ToString());
         Assert.Equal(string.Empty, standardError.ToString());
     }
 
@@ -107,7 +107,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_COMMENTS_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -149,7 +149,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_TASKS_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -193,7 +193,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_REPORTS_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -264,7 +264,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_REPORTS_TOKEN"] = "token",
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token",
             ["SONAR_TOKEN"] = "sonar-token"
         });
         using var standardOutput = new StringWriter();
@@ -395,7 +395,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_REPORTS_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -493,7 +493,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_REPORTS_TOKEN"] = "token",
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token",
             ["SONAR_TOKEN"] = "sonar-token"
         });
         using var standardOutput = new StringWriter();
@@ -587,7 +587,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_REPORTS_TOKEN"] = "token",
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token",
             ["SONAR_TOKEN"] = "sonar-token"
         });
         using var standardOutput = new StringWriter();
@@ -646,7 +646,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_REPORTS_TOKEN"] = "token",
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token",
             ["SONAR_TOKEN"] = "invalid-sonar-token"
         });
         using var standardOutput = new StringWriter();
@@ -721,7 +721,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_BRANCHES_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -770,7 +770,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_DIFF_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -804,7 +804,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_DIFF_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -838,7 +838,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_DIFF_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -868,7 +868,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_PIPELINE_LOG_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -982,7 +982,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_PIPELINE_LOG_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -1070,7 +1070,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_PIPELINE_LOG_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -1143,7 +1143,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_WORKSPACE_EMAIL"] = "developer@example.com",
-            ["BB_WORKSPACE_GET_PR_PIPELINE_LOG_TOKEN"] = "token"
+            ["BITBUCKET_WORKSPACE_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -1297,7 +1297,7 @@ public sealed class CliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["BITBUCKET_EMAIL"] = "developer@example.com",
-            ["BB_GET_PR_COMMENTS_TOKEN"] = "global-token"
+            ["BITBUCKET_TOKEN"] = "global-token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();

@@ -21,15 +21,15 @@ Peça as referências obrigatórias que estiverem faltando antes de executar o c
 
 Para listar cards de um board ou criar um card em uma sprint, confira se `jira --help` lista o comando na versão local da CLI.
 
-- Use `jira-get-issue --issue "<chave-ou-url>"` para consultar campos, comentários e metadados de anexos. O comando aceita uma chave como `DYN-123` ou a URL completa do card em `/browse/`. Use `JIRA_API_TOKEN`.
-- Use `jira-list-board-cards --board-id <id> --assignee "<usuario>"` para listar os cards atribuídos a um usuário. O responsável pode ser nome completo, account ID, e-mail ou `currentUser()`. Acrescente `--status "<status>"` ou `--sprint "<nome-ou-id>"` conforme os filtros solicitados. Use `JIRA_BOARD_API_TOKEN`.
-- Execute `jira-create-card --board-id <id> --sprint-id <id> --project <chave> --issue-type "<nome-ou-id>" --summary "<titulo>"` somente quando o usuário pedir explicitamente a criação. A descrição é opcional e usa `--description "<texto>"`. Use IDs numéricos positivos para o board e a sprint, que deve estar ativa ou futura no board. Use `JIRA_CREATE_CARD_API_TOKEN` e informe a chave e a URL retornadas. Se o resultado da criação for incerto, verifique se o card já existe antes de repetir o comando.
+- Use `jira-get-issue --issue "<chave-ou-url>"` para consultar campos, comentários e metadados de anexos. O comando aceita uma chave como `DYN-123` ou a URL completa do card em `/browse/`.
+- Use `jira-list-board-cards --board-id <id> --assignee "<usuario>"` para listar os cards atribuídos a um usuário. O responsável pode ser nome completo, account ID, e-mail ou `currentUser()`. Acrescente `--status "<status>"` ou `--sprint "<nome-ou-id>"` conforme os filtros solicitados.
+- Execute `jira-create-card --board-id <id> --sprint-id <id> --project <chave> --issue-type "<nome-ou-id>" --summary "<titulo>"` somente quando o usuário pedir explicitamente a criação. A descrição é opcional e usa `--description "<texto>"`. Use IDs numéricos positivos para o board e a sprint, que deve estar ativa ou futura no board. O token precisa de acesso de escrita. Informe a chave e a URL retornadas. Se o resultado da criação for incerto, verifique se o card já existe antes de repetir o comando.
 
-Todos os comandos Jira usam `JIRA_EMAIL` e `JIRA_BASE_URL`. A URL base é dispensável quando `jira-get-issue` recebe a URL completa do card.
+Todos os comandos Jira usam `JIRA_EMAIL`, `JIRA_API_TOKEN` e `JIRA_BASE_URL`. A URL base é dispensável quando `jira-get-issue` recebe a URL completa do card.
 
 ## Bitbucket Cloud
 
-Para os comandos de PR, use `--pr "<url-do-pr>"` ou `--repo "<workspace/repository>" --pr <numero>`.
+Para os comandos de PR, use `--pr "<url-do-pr>"` ou `--repo "<workspace/repository>" --pr <numero>`. Todos usam `BITBUCKET_<WORKSPACE>_EMAIL` e `BITBUCKET_<WORKSPACE>_TOKEN`.
 
 | Dados | Comando |
 | --- | --- |

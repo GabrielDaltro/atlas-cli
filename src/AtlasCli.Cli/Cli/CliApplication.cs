@@ -55,7 +55,7 @@ public static class CliApplication
             return 1;
         }
 
-        if (!BitbucketCredentials.TryFromEnvironment(environment.GetVariable, repository!.Workspace, parseResult.Options.TokenEnvironmentSuffix, out var credentials, out var credentialError))
+        if (!BitbucketCredentials.TryFromEnvironment(environment.GetVariable, repository!.Workspace, out var credentials, out var credentialError))
         {
             await ErrorOutputWriter.WriteAsync(
                 new CliError(ErrorCodes.AuthenticationOrConfigurationError, credentialError!),
@@ -71,19 +71,9 @@ public static class CliApplication
             : new HttpClient(httpMessageHandler);
 
         var bitbucketClient = new BitbucketClient(httpClient, baseUrl, credentials!);
-        var sourceCommitResolver = new BitbucketPullRequestSourceCommitResolver(
-            bitbucketClient,
-            environment.GetVariable,
-            baseUrl);
-        var pipelineBuildResolver = new BitbucketPullRequestPipelineBuildResolver(
-            bitbucketClient,
-            environment.GetVariable,
-            baseUrl);
         var sonarClient = new SonarClient(httpClient, environment.GetVariable("SONAR_TOKEN"));
         var pullRequestApplicationService = new PullRequestApplicationService(
             bitbucketClient,
-            sourceCommitResolver,
-            pipelineBuildResolver,
             sonarClient);
 
         try
@@ -270,16 +260,8 @@ public static class CliApplication
             return 2;
         }
 
-        var apiTokenEnvironmentVariable = parseResult.Options.Command switch
-        {
-            JiraCommandKind.ListBoardCards => JiraCredentials.BoardApiTokenEnvironmentVariable,
-            JiraCommandKind.CreateCard => JiraCredentials.CreateCardApiTokenEnvironmentVariable,
-            _ => JiraCredentials.IssueApiTokenEnvironmentVariable
-        };
-
         if (!JiraCredentials.TryFromEnvironment(
                 environment.GetVariable,
-                apiTokenEnvironmentVariable,
                 out var credentials,
                 out var credentialError))
         {
@@ -486,11 +468,10 @@ public static class CliApplication
         Variaveis:
           JIRA_BASE_URL
           JIRA_EMAIL
-          JIRA_BOARD_API_TOKEN
+          JIRA_API_TOKEN
 
-        Permissoes recomendadas:
-          read:board-scope:jira-software
-          read:issue-details:jira
+        Escopo classico recomendado:
+          read:jira-work
 
         Exemplo:
           atlascli jira-list-board-cards --board-id 45 --assignee "usuario@empresa.com" --output json
@@ -508,7 +489,11 @@ public static class CliApplication
         Variaveis:
           JIRA_BASE_URL
           JIRA_EMAIL
-          JIRA_CREATE_CARD_API_TOKEN       Token com acesso de leitura e escrita.
+          JIRA_API_TOKEN                   Precisa de acesso de escrita no Jira para criar o card.
+
+        Escopos classicos recomendados:
+          read:jira-work
+          write:jira-work
 
         Use um projeto e um tipo de card que atendam ao filtro do board.
         O campo Sprint precisa estar disponivel na tela de criacao do projeto e do tipo informados.
@@ -533,7 +518,7 @@ public static class CliApplication
 
         Variaveis:
           BITBUCKET_<WORKSPACE>_EMAIL
-          BB_<WORKSPACE>_GET_PR_COMMENTS_TOKEN
+          BITBUCKET_<WORKSPACE>_TOKEN
 
         Exemplo:
           atlascli bb-get-pr-comments --pr "https://bitbucket.org/dynamoxteam/dotnet-apps-common-libs/pull-requests/682" --output json
@@ -554,7 +539,7 @@ public static class CliApplication
 
         Variaveis:
           BITBUCKET_<WORKSPACE>_EMAIL
-          BB_<WORKSPACE>_GET_PR_TASKS_TOKEN
+          BITBUCKET_<WORKSPACE>_TOKEN
 
         Exemplo:
           atlascli bb-get-pr-tasks --pr "https://bitbucket.org/dynamoxteam/dotnet-apps-common-libs/pull-requests/682" --output json
@@ -575,11 +560,10 @@ public static class CliApplication
 
         Variaveis:
           BITBUCKET_<WORKSPACE>_EMAIL
-          BB_<WORKSPACE>_GET_PR_REPORTS_TOKEN
+          BITBUCKET_<WORKSPACE>_TOKEN
 
         Observacao:
           Para descobrir o commit de origem, este comando precisa ler metadados do PR.
-          Se o token de reports nao tiver read:pullrequest:bitbucket, o CLI tenta usar BB_<WORKSPACE>_GET_PR_COMMENTS_TOKEN para essa etapa.
 
         Exemplo:
           atlascli bb-get-pr-reports --pr "https://bitbucket.org/dynamoxteam/dotnet-apps-common-libs/pull-requests/682" --output json
@@ -600,7 +584,7 @@ public static class CliApplication
 
         Variaveis:
           BITBUCKET_<WORKSPACE>_EMAIL
-          BB_<WORKSPACE>_GET_PR_REPORTS_TOKEN
+          BITBUCKET_<WORKSPACE>_TOKEN
           SONAR_TOKEN
 
         Observacao:
@@ -625,7 +609,7 @@ public static class CliApplication
 
         Variaveis:
           BITBUCKET_<WORKSPACE>_EMAIL
-          BB_<WORKSPACE>_GET_PR_REPORTS_TOKEN
+          BITBUCKET_<WORKSPACE>_TOKEN
 
         Observacao:
           Este comando usa as annotations do report de Code Insights do Bitbucket criado pelo Sonar.
@@ -649,7 +633,7 @@ public static class CliApplication
 
         Variaveis:
           BITBUCKET_<WORKSPACE>_EMAIL
-          BB_<WORKSPACE>_GET_PR_BRANCHES_TOKEN
+          BITBUCKET_<WORKSPACE>_TOKEN
 
         Exemplo:
           atlascli bb-get-pr-branches --pr "https://bitbucket.org/dynamoxteam/dotnet-apps-common-libs/pull-requests/682" --output json
@@ -670,7 +654,7 @@ public static class CliApplication
 
         Variaveis:
           BITBUCKET_<WORKSPACE>_EMAIL
-          BB_<WORKSPACE>_GET_PR_DIFF_TOKEN
+          BITBUCKET_<WORKSPACE>_TOKEN
 
         Exemplo:
           atlascli bb-get-pr-diff --pr "https://bitbucket.org/dynamoxteam/dotnet-apps-common-libs/pull-requests/682" --output json
@@ -695,11 +679,10 @@ public static class CliApplication
 
         Variaveis:
           BITBUCKET_<WORKSPACE>_EMAIL
-          BB_<WORKSPACE>_GET_PR_PIPELINE_LOG_TOKEN
+          BITBUCKET_<WORKSPACE>_TOKEN
 
         Observacao:
           Este comando precisa de acesso de leitura a pipelines.
-          Quando o token principal nao tiver read:pullrequest:bitbucket, o CLI pode reutilizar BB_<WORKSPACE>_GET_PR_COMMENTS_TOKEN para ler metadados do PR e descobrir o pipeline referenciado.
 
         Exemplo:
           atlascli bb-get-pr-pipeline-log --pr "https://bitbucket.org/dynamoxteam/dotnet-apps-common-libs/pull-requests/682" --output json

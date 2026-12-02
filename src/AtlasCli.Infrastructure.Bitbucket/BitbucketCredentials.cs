@@ -13,13 +13,12 @@ public sealed record BitbucketCredentials(string Login, string Token)
     public static bool TryFromEnvironment(
         Func<string, string?> getEnvironmentVariable,
         string workspace,
-        string tokenEnvironmentSuffix,
         out BitbucketCredentials? credentials,
         out string? errorMessage)
     {
         var workspaceKey = ToEnvironmentKey(workspace);
         var emailVariable = $"BITBUCKET_{workspaceKey}_EMAIL";
-        var tokenVariable = $"BB_{workspaceKey}_{tokenEnvironmentSuffix}";
+        var tokenVariable = $"BITBUCKET_{workspaceKey}_TOKEN";
         var login = getEnvironmentVariable(emailVariable);
         var token = getEnvironmentVariable(tokenVariable);
 
@@ -34,7 +33,7 @@ public sealed record BitbucketCredentials(string Login, string Token)
 
         if (string.IsNullOrWhiteSpace(token))
         {
-            errorMessage = $"Configure {tokenVariable} com um token de leitura de pull requests para o workspace {workspace}.";
+            errorMessage = $"Configure {tokenVariable} com um token de leitura do Bitbucket para o workspace {workspace}.";
             return false;
         }
 

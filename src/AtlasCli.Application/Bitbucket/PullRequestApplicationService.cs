@@ -5,19 +5,13 @@ namespace AtlasCli.Application.Bitbucket;
 public sealed class PullRequestApplicationService
 {
     private readonly IBitbucketPullRequestGateway _gateway;
-    private readonly IPullRequestSourceCommitResolver _sourceCommitResolver;
-    private readonly IPullRequestPipelineBuildResolver _pipelineBuildResolver;
     private readonly ISonarCoverageGateway _sonarCoverageGateway;
 
     public PullRequestApplicationService(
         IBitbucketPullRequestGateway gateway,
-        IPullRequestSourceCommitResolver sourceCommitResolver,
-        IPullRequestPipelineBuildResolver pipelineBuildResolver,
         ISonarCoverageGateway sonarCoverageGateway)
     {
         _gateway = gateway;
-        _sourceCommitResolver = sourceCommitResolver;
-        _pipelineBuildResolver = pipelineBuildResolver;
         _sonarCoverageGateway = sonarCoverageGateway;
     }
 
@@ -53,7 +47,7 @@ public sealed class PullRequestApplicationService
         PullRequestReference pullRequest,
         CancellationToken cancellationToken = default)
     {
-        var sourceCommit = await _sourceCommitResolver.GetSourceCommitAsync(pullRequest, cancellationToken);
+        var sourceCommit = await _gateway.GetPullRequestSourceCommitAsync(pullRequest, cancellationToken);
         var pipeline = await _gateway.GetLatestPipelineAsync(pullRequest.ToRepositoryReference(), sourceCommit, cancellationToken);
         return await BuildPipelineLogAsync(pullRequest.ToRepositoryReference(), pipeline, cancellationToken);
     }
@@ -62,7 +56,7 @@ public sealed class PullRequestApplicationService
         PullRequestReference pullRequest,
         CancellationToken cancellationToken = default)
     {
-        var buildNumber = await _pipelineBuildResolver.GetBuildNumberAsync(pullRequest, cancellationToken);
+        var buildNumber = await _gateway.GetReferencedPipelineBuildNumberAsync(pullRequest, cancellationToken);
         return await GetPipelineLogByBuildNumberAsync(pullRequest.ToRepositoryReference(), buildNumber, cancellationToken);
     }
 
@@ -102,7 +96,7 @@ public sealed class PullRequestApplicationService
         PullRequestReference pullRequest,
         CancellationToken cancellationToken = default)
     {
-        var sourceCommit = await _sourceCommitResolver.GetSourceCommitAsync(pullRequest, cancellationToken);
+        var sourceCommit = await _gateway.GetPullRequestSourceCommitAsync(pullRequest, cancellationToken);
         return await _gateway.GetCommitReportsAsync(pullRequest, sourceCommit, cancellationToken);
     }
 
@@ -119,7 +113,7 @@ public sealed class PullRequestApplicationService
         PullRequestReference pullRequest,
         CancellationToken cancellationToken = default)
     {
-        var sourceCommit = await _sourceCommitResolver.GetSourceCommitAsync(pullRequest, cancellationToken);
+        var sourceCommit = await _gateway.GetPullRequestSourceCommitAsync(pullRequest, cancellationToken);
         var reports = await _gateway.GetCommitReportsAsync(pullRequest, sourceCommit, cancellationToken);
         var sonarReport = FindSonarReport(pullRequest, reports);
         var annotations = await _gateway.GetCommitReportAnnotationsAsync(

@@ -74,20 +74,15 @@ If you want to call `AtlasCli.exe` from any folder, add `.\artifacts\atlascli` t
 
 ## Environment variables
 
-The CLI uses this naming pattern:
+All Bitbucket commands of a workspace share one email and one token:
 
 - `BITBUCKET_<WORKSPACE>_EMAIL`
-- `BB_<WORKSPACE>_<TOKEN_SUFFIX>`
+- `BITBUCKET_<WORKSPACE>_TOKEN`
 
 Example for the fictional workspace `acmeplatform`:
 
 - `BITBUCKET_ACMEPLATFORM_EMAIL`
-- `BB_ACMEPLATFORM_GET_PR_COMMENTS_TOKEN`
-- `BB_ACMEPLATFORM_GET_PR_TASKS_TOKEN`
-- `BB_ACMEPLATFORM_GET_PR_REPORTS_TOKEN`
-- `BB_ACMEPLATFORM_GET_PR_BRANCHES_TOKEN`
-- `BB_ACMEPLATFORM_GET_PR_DIFF_TOKEN`
-- `BB_ACMEPLATFORM_GET_PR_PIPELINE_LOG_TOKEN`
+- `BITBUCKET_ACMEPLATFORM_TOKEN`
 
 Notes:
 
@@ -95,9 +90,24 @@ Notes:
 - non-alphanumeric characters are converted to `_`;
 - `BITBUCKET_BASE_URL` is optional and only matters if you want to override the default API base URL.
 - `SONAR_TOKEN` is required by commands that query the Sonar API directly when the Sonar project is private.
-- `JIRA_EMAIL` identifies the Jira Cloud account. Use `JIRA_API_TOKEN` to read issues, `JIRA_BOARD_API_TOKEN` to list board cards, and `JIRA_CREATE_CARD_API_TOKEN` to create cards. The two query commands support read-only tokens.
+- `JIRA_EMAIL` identifies the Jira Cloud account, and `JIRA_API_TOKEN` is the token of every Jira command. It needs write access only when you create cards.
 - `JIRA_BASE_URL` is required for the Jira commands, for example `https://company.atlassian.net`. It is optional when `jira-get-issue --issue` receives the complete card URL.
 - when using a scoped Jira token, the CLI obtains the site's Cloud ID from `/_edge/tenant_info` and calls Atlassian's API proxy automatically; no extra variable is required.
+
+## Create the tokens
+
+A scoped token works for a single app, so create one token for Bitbucket (`BITBUCKET_<WORKSPACE>_TOKEN`) and one for Jira (`JIRA_API_TOKEN`):
+
+1. Open [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens) and choose **Create API token with scopes**.
+2. Give the token a name and an expiration date, and choose the app: **Bitbucket** or **Jira**.
+3. In the scopes list, set the filters **Scope type: Classic** and **Scope actions: Read**.
+4. Select all the scopes the filters show, then create the token and copy it.
+
+`jira-create-card` is the only command that writes. If you use it, also select the classic scope `write:jira-work` in the Jira token.
+
+Notes:
+- `BITBUCKET_<WORKSPACE>_EMAIL` and `JIRA_EMAIL` must be the email of the Atlassian account that created the tokens.
+- `SONAR_TOKEN` is created in SonarQube Cloud, under **My Account > Security**, and is only needed for private Sonar projects.
 
 ## Configure environment variables in PowerShell
 
@@ -105,36 +115,22 @@ Notes:
 
 ```powershell
 $env:BITBUCKET_ACMEPLATFORM_EMAIL = "you@company.com"
-$env:BB_ACMEPLATFORM_GET_PR_COMMENTS_TOKEN = "your-token"
-$env:BB_ACMEPLATFORM_GET_PR_TASKS_TOKEN = "your-token"
-$env:BB_ACMEPLATFORM_GET_PR_REPORTS_TOKEN = "your-token"
-$env:BB_ACMEPLATFORM_GET_PR_BRANCHES_TOKEN = "your-token"
-$env:BB_ACMEPLATFORM_GET_PR_DIFF_TOKEN = "your-token"
-$env:BB_ACMEPLATFORM_GET_PR_PIPELINE_LOG_TOKEN = "your-token"
+$env:BITBUCKET_ACMEPLATFORM_TOKEN = "your-bitbucket-token"
 $env:SONAR_TOKEN = "your-sonar-token"
 $env:JIRA_BASE_URL = "https://company.atlassian.net"
 $env:JIRA_EMAIL = "you@company.com"
 $env:JIRA_API_TOKEN = "your-jira-api-token"
-$env:JIRA_BOARD_API_TOKEN = "your-jira-board-api-token"
-$env:JIRA_CREATE_CARD_API_TOKEN = "your-jira-create-card-api-token"
 ```
 
 ### Persistent for the current user
 
 ```powershell
 setx BITBUCKET_ACMEPLATFORM_EMAIL "you@company.com"
-setx BB_ACMEPLATFORM_GET_PR_COMMENTS_TOKEN "your-token"
-setx BB_ACMEPLATFORM_GET_PR_TASKS_TOKEN "your-token"
-setx BB_ACMEPLATFORM_GET_PR_REPORTS_TOKEN "your-token"
-setx BB_ACMEPLATFORM_GET_PR_BRANCHES_TOKEN "your-token"
-setx BB_ACMEPLATFORM_GET_PR_DIFF_TOKEN "your-token"
-setx BB_ACMEPLATFORM_GET_PR_PIPELINE_LOG_TOKEN "your-token"
+setx BITBUCKET_ACMEPLATFORM_TOKEN "your-bitbucket-token"
 setx SONAR_TOKEN "your-sonar-token"
 setx JIRA_BASE_URL "https://company.atlassian.net"
 setx JIRA_EMAIL "you@company.com"
 setx JIRA_API_TOKEN "your-jira-api-token"
-setx JIRA_BOARD_API_TOKEN "your-jira-board-api-token"
-setx JIRA_CREATE_CARD_API_TOKEN "your-jira-create-card-api-token"
 ```
 
 After using `setx`, open a new terminal so the variables are available in the new session.
@@ -256,15 +252,13 @@ Use the board ID from the Jira URL and the sprint ID from the board's sprint lis
 
 ## Authentication notes
 
-- each command uses its own token environment variable;
-- for some flows, the CLI can reuse `BB_<WORKSPACE>_GET_PR_COMMENTS_TOKEN` to read PR metadata when the primary token does not have enough permission for that step;
-- `bb-get-pr-sonar-issues` reads the Sonar report annotations from Bitbucket Code Insights with `BB_<WORKSPACE>_GET_PR_REPORTS_TOKEN`;
-- `bb-get-pr-diff` requires a token with pull-request read access;
+- every Bitbucket command of a workspace uses `BITBUCKET_<WORKSPACE>_EMAIL` and `BITBUCKET_<WORKSPACE>_TOKEN`;
+- `bb-get-pr-sonar-issues` reads the Sonar report annotations from Bitbucket Code Insights;
 - commands that query the Sonar API directly use `SONAR_TOKEN` to read Sonar details;
 - the pipeline command needs read access to Bitbucket Pipelines.
-- `jira-get-issue` uses `JIRA_EMAIL` and `JIRA_API_TOKEN`; use a token with only the required Jira read scopes. The token must belong to a user with permission to browse the card and its restricted comments/attachments.
-- `jira-list-board-cards` uses `JIRA_EMAIL` and `JIRA_BOARD_API_TOKEN`. It requires `read:board-scope:jira-software` and `read:issue-details:jira`; only cards visible to the authenticated user are returned.
-- `jira-create-card` uses `JIRA_EMAIL` and `JIRA_CREATE_CARD_API_TOKEN`. The account must be able to browse the board and project, create issues, and assign them to a sprint. For scoped tokens, see Atlassian's scope lists for [listing board sprints](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-sprint-get), [reading fields](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-fields/#api-rest-api-3-field-get), and [creating an issue](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-post).
+- every Jira command uses `JIRA_EMAIL` and `JIRA_API_TOKEN`. The token must belong to a user with permission to browse the cards and their restricted comments/attachments.
+- `jira-list-board-cards` works with the classic `read:jira-work` scope; only cards visible to the authenticated user are returned.
+- `jira-create-card` also needs the classic `write:jira-work` scope. The account must be able to browse the board and project, create issues, and assign them to a sprint. For the scopes of each call, see Atlassian's lists for [listing board sprints](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-sprint-get), [reading fields](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-fields/#api-rest-api-3-field-get), and [creating an issue](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-post).
 
 ## Example with the published executable
 

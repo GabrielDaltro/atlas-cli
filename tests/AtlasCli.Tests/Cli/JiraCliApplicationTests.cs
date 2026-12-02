@@ -233,7 +233,7 @@ public sealed class JiraCliApplicationTests
         {
             ["JIRA_BASE_URL"] = "https://company.atlassian.net",
             ["JIRA_EMAIL"] = "developer@example.com",
-            ["JIRA_BOARD_API_TOKEN"] = "token"
+            ["JIRA_API_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -308,14 +308,13 @@ public sealed class JiraCliApplicationTests
     }
 
     [Fact]
-    public async Task ShouldUseBoardApiTokenWhenBoardCardsAreRequested()
+    public async Task ShouldUseJiraApiTokenWhenBoardCardsAreRequested()
     {
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["JIRA_BASE_URL"] = "https://company.atlassian.net",
             ["JIRA_EMAIL"] = "developer@example.com",
-            ["JIRA_API_TOKEN"] = "issue-token",
-            ["JIRA_BOARD_API_TOKEN"] = "board-token"
+            ["JIRA_API_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -331,7 +330,7 @@ public sealed class JiraCliApplicationTests
             httpHandler);
 
         var expectedAuthenticationParameter = Convert.ToBase64String(
-            Encoding.UTF8.GetBytes("developer@example.com:board-token"));
+            Encoding.UTF8.GetBytes("developer@example.com:token"));
         Assert.Equal(0, exitCode);
         Assert.Equal(string.Empty, standardError.ToString());
         Assert.Equal(expectedAuthenticationParameter, httpHandler.Requests[1].Headers.Authorization?.Parameter);
@@ -344,7 +343,7 @@ public sealed class JiraCliApplicationTests
         {
             ["JIRA_BASE_URL"] = "https://company.atlassian.net",
             ["JIRA_EMAIL"] = "developer@example.com",
-            ["JIRA_BOARD_API_TOKEN"] = "token"
+            ["JIRA_API_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -371,7 +370,7 @@ public sealed class JiraCliApplicationTests
         {
             ["JIRA_BASE_URL"] = "https://company.atlassian.net",
             ["JIRA_EMAIL"] = "developer@example.com",
-            ["JIRA_BOARD_API_TOKEN"] = "token"
+            ["JIRA_API_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -398,7 +397,7 @@ public sealed class JiraCliApplicationTests
         {
             ["JIRA_BASE_URL"] = "https://company.atlassian.net",
             ["JIRA_EMAIL"] = "developer@example.com",
-            ["JIRA_BOARD_API_TOKEN"] = "token"
+            ["JIRA_API_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -448,7 +447,7 @@ public sealed class JiraCliApplicationTests
             standardError);
 
         Assert.Equal(0, exitCode);
-        Assert.Contains("read:board-scope:jira-software", standardOutput.ToString());
+        Assert.Contains("read:jira-work", standardOutput.ToString());
         Assert.Contains("--assignee <usuario>", standardOutput.ToString());
         Assert.Equal(string.Empty, standardError.ToString());
     }
@@ -459,7 +458,7 @@ public sealed class JiraCliApplicationTests
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["JIRA_EMAIL"] = "developer@example.com",
-            ["JIRA_BOARD_API_TOKEN"] = "token"
+            ["JIRA_API_TOKEN"] = "token"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -478,13 +477,12 @@ public sealed class JiraCliApplicationTests
     }
 
     [Fact]
-    public async Task ShouldReturnConfigurationErrorWhenBoardApiTokenIsMissing()
+    public async Task ShouldReturnConfigurationErrorWhenJiraApiTokenIsMissingForBoardCards()
     {
         var environment = new DictionaryEnvironment(new Dictionary<string, string>
         {
             ["JIRA_BASE_URL"] = "https://company.atlassian.net",
-            ["JIRA_EMAIL"] = "developer@example.com",
-            ["JIRA_API_TOKEN"] = "issue-token"
+            ["JIRA_EMAIL"] = "developer@example.com"
         });
         using var standardOutput = new StringWriter();
         using var standardError = new StringWriter();
@@ -498,7 +496,7 @@ public sealed class JiraCliApplicationTests
         using var json = JsonDocument.Parse(standardError.ToString());
         Assert.Equal(2, exitCode);
         Assert.Equal(string.Empty, standardOutput.ToString());
-        Assert.Contains("JIRA_BOARD_API_TOKEN", json.RootElement.GetProperty("error").GetProperty("message").GetString());
+        Assert.Contains("JIRA_API_TOKEN", json.RootElement.GetProperty("error").GetProperty("message").GetString());
     }
 
     [Fact]
@@ -604,7 +602,7 @@ public sealed class JiraCliApplicationTests
         {
             ["JIRA_BASE_URL"] = "https://company.atlassian.net",
             ["JIRA_EMAIL"] = "developer@example.com",
-            ["JIRA_CREATE_CARD_API_TOKEN"] = "create-token"
+            ["JIRA_API_TOKEN"] = "create-token"
         });
     }
 
