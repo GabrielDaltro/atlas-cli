@@ -7,7 +7,7 @@ namespace AtlasCli.Infrastructure.Bitbucket;
 
 public sealed class BitbucketClient : IBitbucketPullRequestGateway
 {
-    private const int MaxDiffRedirects = 5;
+    private const int MaxRedirects = 5;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -152,7 +152,7 @@ public sealed class BitbucketClient : IBitbucketPullRequestGateway
 
             if (IsRedirect(response.StatusCode) && response.Headers.Location is not null)
             {
-                if (redirectCount >= MaxDiffRedirects)
+                if (redirectCount >= MaxRedirects)
                 {
                     throw new BitbucketApiException(
                         System.Net.HttpStatusCode.BadGateway,
@@ -363,28 +363,54 @@ public sealed class BitbucketClient : IBitbucketPullRequestGateway
         string stepUuid,
         CancellationToken cancellationToken = default)
     {
-        var url = BuildPipelineStepLogUrl(repository, pipelineUuid, stepUuid);
+        var currentUrl = new Uri(BuildPipelineStepLogUrl(repository, pipelineUuid, stepUuid));
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Authorization = new AuthenticationHeaderValue(
-            "Basic",
-            _credentials.ToBasicAuthenticationParameter());
-
-        using var response = await _httpClient.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        for (var redirectCount = 0; ; redirectCount++)
         {
-            if (response.StatusCode is System.Net.HttpStatusCode.NotFound)
+            using var request = new HttpRequestMessage(HttpMethod.Get, currentUrl);
+
+            if (HasSameOrigin(currentUrl, _apiBaseUrl))
             {
-                return string.Empty;
+                request.Headers.Authorization = new AuthenticationHeaderValue(
+                    "Basic",
+                    _credentials.ToBasicAuthenticationParameter());
             }
 
-            var details = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new BitbucketApiException(
-                response.StatusCode,
-                BuildErrorMessage(repository, "log do step do pipeline", response, details));
-        }
+            using var response = await _httpClient.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
 
-        return await response.Content.ReadAsStringAsync(cancellationToken);
+            if (IsRedirect(response.StatusCode) && response.Headers.Location is not null)
+            {
+                if (redirectCount >= MaxRedirects)
+                {
+                    throw new BitbucketApiException(
+                        System.Net.HttpStatusCode.BadGateway,
+                        $"Bitbucket excedeu o limite de redirecionamentos ao ler o log do step do pipeline do repositorio {repository.Workspace}/{repository.Repository}.");
+                }
+
+                currentUrl = response.Headers.Location.IsAbsoluteUri
+                    ? response.Headers.Location
+                    : new Uri(currentUrl, response.Headers.Location);
+                continue;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode is System.Net.HttpStatusCode.NotFound)
+                {
+                    return string.Empty;
+                }
+
+                var details = await response.Content.ReadAsStringAsync(cancellationToken);
+                throw new BitbucketApiException(
+                    response.StatusCode,
+                    BuildErrorMessage(repository, "log do step do pipeline", response, details));
+            }
+
+            return await response.Content.ReadAsStringAsync(cancellationToken);
+        }
     }
 
     public async Task<IReadOnlyList<PullRequestReport>> GetCommitReportsAsync(
