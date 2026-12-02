@@ -25,6 +25,7 @@ public sealed class CliApplicationTests
         Assert.Contains("bb-get-pr-branches", standardOutput.ToString());
         Assert.Contains("bb-get-pr-diff", standardOutput.ToString());
         Assert.Contains("bb-get-pr-pipeline-log", standardOutput.ToString());
+        Assert.Contains("jira-list-board-cards", standardOutput.ToString());
         Assert.Equal(string.Empty, standardError.ToString());
     }
 

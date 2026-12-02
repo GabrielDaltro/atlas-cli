@@ -1,13 +1,17 @@
+using System.Globalization;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using AtlasCli.Application.Jira;
 
 namespace AtlasCli.Infrastructure.Jira;
 
-public sealed class JiraClient : IJiraIssueGateway
+public sealed class JiraClient : IJiraIssueGateway, IJiraBoardGateway
 {
     private const string IssueFields = "summary,description,issuetype,status,priority,assignee,reporter,labels,components,attachment,created,updated";
+    private const string BoardCardFields = "summary,issuetype,status,priority,assignee,updated";
+    private const string SprintFieldSchema = "com.pyxis.greenhopper.jira:gh-sprint";
 
     private readonly HttpClient _httpClient;
     private readonly Uri _siteBaseUrl;
@@ -44,6 +48,148 @@ public sealed class JiraClient : IJiraIssueGateway
             comments,
             GetAttachments(GetPropertyOrDefault(fields, "attachment")),
             new Uri(_siteBaseUrl, $"browse/{Uri.EscapeDataString(GetString(issue, "key") ?? issueKey)}").ToString());
+    }
+
+    public async Task<IReadOnlyList<JiraBoardCard>> ListBoardCardsAsync(
+        JiraBoardCardQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var cards = new List<JiraBoardCard>();
+        string? nextPageToken = null;
+
+        while (true)
+        {
+            var relativeUrl = BuildBoardCardsUrl(query, nextPageToken);
+            var page = await GetDocumentAsync(
+                relativeUrl,
+                query.BoardId.ToString(CultureInfo.InvariantCulture),
+                "cards do board",
+                cancellationToken);
+
+            var issues = GetPropertyOrDefault(page, "issues");
+            if (issues.ValueKind is JsonValueKind.Array)
+            {
+                cards.AddRange(issues.EnumerateArray().Select(MapBoardCard));
+            }
+
+            if (GetBoolean(page, "isLast"))
+            {
+                return cards;
+            }
+
+            nextPageToken = GetString(page, "nextPageToken");
+            if (string.IsNullOrWhiteSpace(nextPageToken))
+            {
+                return cards;
+            }
+        }
+    }
+
+    public async Task<JiraCreatedCard> CreateCardAsync(
+        JiraCardCreation creation,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureBoardSprintExistsAsync(creation.BoardId, creation.SprintId, cancellationToken);
+        var sprintFieldId = await GetSprintFieldIdAsync(cancellationToken);
+        var fields = new Dictionary<string, object>
+        {
+            ["project"] = new { key = creation.ProjectKey },
+            ["issuetype"] = long.TryParse(creation.IssueType, NumberStyles.None, CultureInfo.InvariantCulture, out _)
+                ? (object)new { id = creation.IssueType }
+                : new { name = creation.IssueType },
+            ["summary"] = creation.Summary,
+            [sprintFieldId] = creation.SprintId
+        };
+
+        if (!string.IsNullOrWhiteSpace(creation.Description))
+        {
+            fields["description"] = new
+            {
+                type = "doc",
+                version = 1,
+                content = creation.Description.ReplaceLineEndings("\n").Split('\n').Select(line => new
+                {
+                    type = "paragraph",
+                    content = line.Length == 0 ? [] : new[] { new { type = "text", text = line } }
+                }).ToArray()
+            };
+        }
+
+        var baseUrl = await GetRequestBaseUrlAsync(cancellationToken);
+        var response = await SendAsync(
+            HttpMethod.Post, baseUrl, "rest/api/3/issue", cancellationToken, JsonContent.Create(new { fields }));
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new JiraApiException(response.StatusCode,
+                BuildErrorMessage(creation.ProjectKey, "card no projeto", response.StatusCode, response.Content, "criar"));
+        }
+
+        var key = GetString(ParseDocument(response.Content), "key");
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            throw new JiraApiException(response.StatusCode,
+                "Jira confirmou a criacao do card, mas nao retornou a chave. Verifique a sprint antes de repetir o comando.");
+        }
+
+        var url = new Uri(_siteBaseUrl, $"browse/{Uri.EscapeDataString(key)}").ToString();
+        return new JiraCreatedCard(key, creation.BoardId, creation.SprintId, url);
+    }
+
+    private async Task EnsureBoardSprintExistsAsync(long boardId, long sprintId, CancellationToken cancellationToken)
+    {
+        var boardReference = boardId.ToString(CultureInfo.InvariantCulture);
+        var startAt = 0;
+
+        while (true)
+        {
+            var page = await GetDocumentAsync(
+                $"rest/agile/1.0/board/{boardReference}/sprint?state=active,future&startAt={startAt}&maxResults=50",
+                boardReference,
+                "sprints do board",
+                cancellationToken);
+
+            var sprints = GetPropertyOrDefault(page, "values");
+            if (sprints.ValueKind is not JsonValueKind.Array)
+            {
+                throw new JiraApiException(System.Net.HttpStatusCode.OK,
+                    $"Jira retornou uma lista invalida de sprints para o board {boardId}.");
+            }
+
+            if (sprints.EnumerateArray().Any(sprint =>
+                GetInt64(sprint, "id") == sprintId && GetString(sprint, "state") is "active" or "future"))
+            {
+                return;
+            }
+
+            if (GetBoolean(page, "isLast") || sprints.GetArrayLength() == 0)
+            {
+                throw new JiraApiException(System.Net.HttpStatusCode.NotFound,
+                    $"Sprint {sprintId} nao encontrada entre as sprints ativas ou futuras do board {boardId}.");
+            }
+
+            startAt += sprints.GetArrayLength();
+        }
+    }
+
+    private async Task<string> GetSprintFieldIdAsync(CancellationToken cancellationToken)
+    {
+        var fields = await GetDocumentAsync("rest/api/3/field", "Sprint", "campo", cancellationToken);
+        if (fields.ValueKind is JsonValueKind.Array)
+        {
+            foreach (var field in fields.EnumerateArray())
+            {
+                var id = GetString(field, "id");
+                if (id?.StartsWith("customfield_", StringComparison.Ordinal) == true
+                    && GetString(GetPropertyOrDefault(field, "schema"), "custom") == SprintFieldSchema)
+                {
+                    return id;
+                }
+            }
+        }
+
+        throw new JiraApiException(System.Net.HttpStatusCode.NotFound,
+            "O campo Sprint nao foi encontrado entre os campos visiveis para a conta Jira.");
     }
 
     private async Task<JsonElement> GetIssueDocumentAsync(string issueKey, CancellationToken cancellationToken)
@@ -87,20 +233,68 @@ public sealed class JiraClient : IJiraIssueGateway
         }
     }
 
+    private string BuildBoardCardsUrl(JiraBoardCardQuery query, string? nextPageToken)
+    {
+        var parameters = new List<string>
+        {
+            "maxResults=100",
+            $"jql={Uri.EscapeDataString(BuildBoardCardsJql(query))}",
+            $"fields={Uri.EscapeDataString(BoardCardFields)}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(nextPageToken))
+        {
+            parameters.Add($"nextPageToken={Uri.EscapeDataString(nextPageToken)}");
+        }
+
+        return $"rest/software/1.0/board/{query.BoardId.ToString(CultureInfo.InvariantCulture)}/issue?{string.Join("&", parameters)}";
+    }
+
+    private static string BuildBoardCardsJql(JiraBoardCardQuery query)
+    {
+        var assigneeValue = string.Equals(query.Assignee.Trim(), "currentUser()", StringComparison.OrdinalIgnoreCase)
+            ? "currentUser()"
+            : QuoteJqlValue(query.Assignee);
+        var clauses = new List<string> { $"assignee = {assigneeValue}" };
+
+        if (!string.IsNullOrWhiteSpace(query.Status))
+        {
+            clauses.Add($"status = {QuoteJqlValue(query.Status)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Sprint))
+        {
+            var sprintValue = long.TryParse(query.Sprint, out var sprintId) && sprintId > 0
+                ? sprintId.ToString(CultureInfo.InvariantCulture)
+                : QuoteJqlValue(query.Sprint);
+            clauses.Add($"sprint = {sprintValue}");
+        }
+
+        return string.Join(" AND ", clauses);
+    }
+
+    private static string QuoteJqlValue(string value)
+    {
+        var escapedValue = value.Trim()
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal);
+        return $"\"{escapedValue}\"";
+    }
+
     private async Task<JsonElement> GetDocumentAsync(
         string relativeUrl,
-        string issueKey,
+        string resourceReference,
         string resourceName,
         CancellationToken cancellationToken)
     {
         var requestBaseUrl = await GetRequestBaseUrlAsync(cancellationToken);
-        var response = await SendGetAsync(requestBaseUrl, relativeUrl, cancellationToken);
+        var response = await SendAsync(HttpMethod.Get, requestBaseUrl, relativeUrl, cancellationToken);
 
         if (!response.IsSuccessStatusCode
             && _usesAtlassianApiProxy
             && response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
         {
-            var directResponse = await SendGetAsync(_siteBaseUrl, relativeUrl, cancellationToken);
+            var directResponse = await SendAsync(HttpMethod.Get, _siteBaseUrl, relativeUrl, cancellationToken);
             if (directResponse.IsSuccessStatusCode)
             {
                 _requestBaseUrl = _siteBaseUrl;
@@ -113,24 +307,26 @@ public sealed class JiraClient : IJiraIssueGateway
         {
             throw new JiraApiException(
                 response.StatusCode,
-                BuildErrorMessage(issueKey, resourceName, response.StatusCode, response.Content));
+                BuildErrorMessage(resourceReference, resourceName, response.StatusCode, response.Content));
         }
 
         return ParseDocument(response.Content);
     }
 
-    private async Task<JiraHttpResponse> SendGetAsync(
+    private async Task<JiraHttpResponse> SendAsync(
+        HttpMethod method,
         Uri baseUrl,
         string relativeUrl,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        HttpContent? content = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUrl, relativeUrl));
+        using var request = new HttpRequestMessage(method, new Uri(baseUrl, relativeUrl)) { Content = content };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", _credentials.ToBasicAuthenticationParameter());
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
-        var content = await response.Content.ReadAsStringAsync(cancellationToken);
-        return new JiraHttpResponse(response.StatusCode, content);
+        var responseContent = await response.Content.ReadAsStringAsync(cancellationToken);
+        return new JiraHttpResponse(response.StatusCode, responseContent);
     }
 
     private async Task<Uri> GetRequestBaseUrlAsync(CancellationToken cancellationToken)
@@ -230,11 +426,29 @@ public sealed class JiraClient : IJiraIssueGateway
         return new Uri($"{value}/", UriKind.Absolute);
     }
 
-    private static string BuildErrorMessage(string issueKey, string resourceName, System.Net.HttpStatusCode statusCode, string content)
+    private JiraBoardCard MapBoardCard(JsonElement issue)
+    {
+        var key = GetString(issue, "key") ?? string.Empty;
+        var fields = GetPropertyOrDefault(issue, "fields");
+
+        return new JiraBoardCard(
+            key,
+            GetString(fields, "summary") ?? string.Empty,
+            GetString(GetPropertyOrDefault(fields, "issuetype"), "name") ?? string.Empty,
+            GetString(GetPropertyOrDefault(fields, "status"), "name") ?? string.Empty,
+            GetString(GetPropertyOrDefault(fields, "priority"), "name"),
+            MapUser(GetPropertyOrDefault(fields, "assignee")),
+            GetDateTimeOffset(fields, "updated"),
+            new Uri(_siteBaseUrl, $"browse/{Uri.EscapeDataString(key)}").ToString());
+    }
+
+    private static string BuildErrorMessage(
+        string resourceReference, string resourceName, System.Net.HttpStatusCode statusCode, string content,
+        string operation = "consultar")
     {
         var details = TryGetErrorDetails(content);
         var suffix = string.IsNullOrWhiteSpace(details) ? string.Empty : $" Detalhes: {details}";
-        return $"Jira retornou {(int)statusCode} ao consultar {resourceName} do card {issueKey}.{suffix}";
+        return $"Jira retornou {(int)statusCode} ao {operation} {resourceName} {resourceReference}.{suffix}";
     }
 
     private static string? TryGetErrorDetails(string content)
@@ -327,6 +541,12 @@ public sealed class JiraClient : IJiraIssueGateway
     {
         var property = GetPropertyOrDefault(element, propertyName);
         return property.ValueKind is JsonValueKind.Number && property.TryGetInt32(out var value) ? value : 0;
+    }
+
+    private static bool GetBoolean(JsonElement element, string propertyName)
+    {
+        var property = GetPropertyOrDefault(element, propertyName);
+        return property.ValueKind is JsonValueKind.True;
     }
 
     private static long? GetInt64(JsonElement element, string propertyName)

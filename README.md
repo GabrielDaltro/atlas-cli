@@ -1,6 +1,6 @@
 # Atlas CLI
 
-CLI built with .NET to query pull request data from Bitbucket Cloud and card data from Jira Cloud.
+CLI built with .NET to query pull requests in Bitbucket Cloud and work with cards in Jira Cloud.
 
 The project currently supports:
 
@@ -12,6 +12,8 @@ The project currently supports:
 - reading the unified diff from a PR;
 - reading pipeline logs from the PR-linked pipeline, the latest source-commit pipeline, or a specific build.
 - reading a Jira card, including its main fields, comments, and attachment metadata.
+- listing every card from a Jira board assigned to a user, with optional status and sprint filters.
+- creating a Jira card in an active or future sprint of a board.
 
 ## Prerequisites
 
@@ -93,8 +95,8 @@ Notes:
 - non-alphanumeric characters are converted to `_`;
 - `BITBUCKET_BASE_URL` is optional and only matters if you want to override the default API base URL.
 - `SONAR_TOKEN` is required by commands that query the Sonar API directly when the Sonar project is private.
-- `JIRA_EMAIL` and `JIRA_API_TOKEN` authenticate Jira Cloud requests. API tokens with read-only scopes are supported and recommended.
-- `JIRA_BASE_URL` is required when the Jira card is passed only by key, for example `https://company.atlassian.net`. It is optional when `--issue` receives the complete card URL.
+- `JIRA_EMAIL` identifies the Jira Cloud account. Use `JIRA_API_TOKEN` to read issues, `JIRA_BOARD_API_TOKEN` to list board cards, and `JIRA_CREATE_CARD_API_TOKEN` to create cards. The two query commands support read-only tokens.
+- `JIRA_BASE_URL` is required for the Jira commands, for example `https://company.atlassian.net`. It is optional when `jira-get-issue --issue` receives the complete card URL.
 - when using a scoped Jira token, the CLI obtains the site's Cloud ID from `/_edge/tenant_info` and calls Atlassian's API proxy automatically; no extra variable is required.
 
 ## Configure environment variables in PowerShell
@@ -113,6 +115,8 @@ $env:SONAR_TOKEN = "your-sonar-token"
 $env:JIRA_BASE_URL = "https://company.atlassian.net"
 $env:JIRA_EMAIL = "you@company.com"
 $env:JIRA_API_TOKEN = "your-jira-api-token"
+$env:JIRA_BOARD_API_TOKEN = "your-jira-board-api-token"
+$env:JIRA_CREATE_CARD_API_TOKEN = "your-jira-create-card-api-token"
 ```
 
 ### Persistent for the current user
@@ -129,6 +133,8 @@ setx SONAR_TOKEN "your-sonar-token"
 setx JIRA_BASE_URL "https://company.atlassian.net"
 setx JIRA_EMAIL "you@company.com"
 setx JIRA_API_TOKEN "your-jira-api-token"
+setx JIRA_BOARD_API_TOKEN "your-jira-board-api-token"
+setx JIRA_CREATE_CARD_API_TOKEN "your-jira-create-card-api-token"
 ```
 
 After using `setx`, open a new terminal so the variables are available in the new session.
@@ -213,6 +219,30 @@ Or by complete card URL, without `JIRA_BASE_URL`:
 dotnet run --project src\AtlasCli.Cli\AtlasCli.Cli.csproj -- jira-get-issue --issue "https://company.atlassian.net/browse/DYN-123" --output json
 ```
 
+### Jira board cards by assignee
+
+```powershell
+dotnet run --project src\AtlasCli.Cli\AtlasCli.Cli.csproj -- jira-list-board-cards --board-id 45 --assignee "developer@example.com" --output json
+```
+
+Optional status and sprint filters:
+
+```powershell
+dotnet run --project src\AtlasCli.Cli\AtlasCli.Cli.csproj -- jira-list-board-cards --board-id 45 --assignee "developer@example.com" --status "Em andamento" --sprint "Sprint 10"
+```
+
+`--assignee` accepts a full name, account ID, email address, or `currentUser()`.
+
+### Create a Jira card in a board sprint
+
+```powershell
+dotnet run --project src\AtlasCli.Cli\AtlasCli.Cli.csproj -- jira-create-card --board-id 45 --sprint-id 123 --project DYN --issue-type Task --summary "Review data import" --description "Check retry behavior." --output json
+```
+
+`jira create-card` is an equivalent command. Pass positive numeric board and sprint IDs, the project key, the issue type name or ID, and the summary. The description is optional and accepts multiline text. The result contains the new card key, its URL, and the board and sprint IDs.
+
+Use the board ID from the Jira URL and the sprint ID from the board's sprint list. The CLI checks that the sprint is active or future and visible on that board before creating the card. Choose a project and issue type that match the board filter. Jira requires the Sprint field on the project's create screen for that issue type and may require other fields depending on the project configuration.
+
 ## Input conventions
 
 - `--pr` accepts either a PR number or a full PR URL;
@@ -222,6 +252,7 @@ dotnet run --project src\AtlasCli.Cli\AtlasCli.Cli.csproj -- jira-get-issue --is
 - `--help` and `-h` display help.
 - `jira-get-issue --issue` accepts either a Jira key or a complete `/browse/KEY-123` URL.
 - the Jira command returns attachment metadata and content URLs; it does not download the binary files.
+- `jira-list-board-cards` requires `JIRA_BASE_URL`, a positive `--board-id`, and `--assignee`.
 
 ## Authentication notes
 
@@ -231,7 +262,9 @@ dotnet run --project src\AtlasCli.Cli\AtlasCli.Cli.csproj -- jira-get-issue --is
 - `bb-get-pr-diff` requires a token with pull-request read access;
 - commands that query the Sonar API directly use `SONAR_TOKEN` to read Sonar details;
 - the pipeline command needs read access to Bitbucket Pipelines.
-- the Jira command uses `JIRA_EMAIL` and `JIRA_API_TOKEN`; use a token with only the required Jira read scopes. The token must belong to a user with permission to browse the card and its restricted comments/attachments.
+- `jira-get-issue` uses `JIRA_EMAIL` and `JIRA_API_TOKEN`; use a token with only the required Jira read scopes. The token must belong to a user with permission to browse the card and its restricted comments/attachments.
+- `jira-list-board-cards` uses `JIRA_EMAIL` and `JIRA_BOARD_API_TOKEN`. It requires `read:board-scope:jira-software` and `read:issue-details:jira`; only cards visible to the authenticated user are returned.
+- `jira-create-card` uses `JIRA_EMAIL` and `JIRA_CREATE_CARD_API_TOKEN`. The account must be able to browse the board and project, create issues, and assign them to a sprint. For scoped tokens, see Atlassian's scope lists for [listing board sprints](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-sprint-get), [reading fields](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-fields/#api-rest-api-3-field-get), and [creating an issue](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-post).
 
 ## Example with the published executable
 

@@ -233,7 +233,7 @@ public static class CliApplication
 
         if (parseResult.IsHelp)
         {
-            await standardOutput.WriteLineAsync(GetJiraIssueHelpText);
+            await standardOutput.WriteLineAsync(GetJiraHelpText(parseResult.HelpCommand));
             return 0;
         }
 
@@ -246,7 +246,12 @@ public static class CliApplication
             return 1;
         }
 
-        if (!TryResolveJiraIssue(parseResult.Options.Issue, environment.GetVariable("JIRA_BASE_URL"), out var issueKey, out var baseUrl, out var referenceError))
+        string? issueKey = null;
+        Uri? baseUrl = null;
+        string? referenceError = null;
+
+        if (parseResult.Options.Command is JiraCommandKind.GetIssue
+            && !TryResolveJiraIssue(parseResult.Options.Issue!, environment.GetVariable("JIRA_BASE_URL"), out issueKey, out baseUrl, out referenceError))
         {
             await ErrorOutputWriter.WriteAsync(
                 new CliError(ErrorCodes.AuthenticationOrConfigurationError, referenceError!),
@@ -255,7 +260,28 @@ public static class CliApplication
             return 2;
         }
 
-        if (!JiraCredentials.TryFromEnvironment(environment.GetVariable, out var credentials, out var credentialError))
+        if (parseResult.Options.Command is not JiraCommandKind.GetIssue
+            && !TryResolveJiraBaseUrl(environment.GetVariable("JIRA_BASE_URL"), out baseUrl, out referenceError))
+        {
+            await ErrorOutputWriter.WriteAsync(
+                new CliError(ErrorCodes.AuthenticationOrConfigurationError, referenceError!),
+                parseResult.Options.OutputFormat,
+                standardError);
+            return 2;
+        }
+
+        var apiTokenEnvironmentVariable = parseResult.Options.Command switch
+        {
+            JiraCommandKind.ListBoardCards => JiraCredentials.BoardApiTokenEnvironmentVariable,
+            JiraCommandKind.CreateCard => JiraCredentials.CreateCardApiTokenEnvironmentVariable,
+            _ => JiraCredentials.IssueApiTokenEnvironmentVariable
+        };
+
+        if (!JiraCredentials.TryFromEnvironment(
+                environment.GetVariable,
+                apiTokenEnvironmentVariable,
+                out var credentials,
+                out var credentialError))
         {
             await ErrorOutputWriter.WriteAsync(
                 new CliError(ErrorCodes.AuthenticationOrConfigurationError, credentialError!),
@@ -264,15 +290,37 @@ public static class CliApplication
             return 2;
         }
 
-        using var httpClient = httpMessageHandler is null
-            ? new HttpClient()
-            : new HttpClient(httpMessageHandler);
+        using var httpClient = new HttpClient(httpMessageHandler ?? new HttpClientHandler
+        {
+            AllowAutoRedirect = parseResult.Options.Command is not JiraCommandKind.CreateCard
+        });
 
         var jiraClient = new JiraClient(httpClient, baseUrl!, credentials!);
         var jiraIssueApplicationService = new JiraIssueApplicationService(jiraClient);
+        var jiraBoardApplicationService = new JiraBoardApplicationService(jiraClient);
 
         try
         {
+            if (parseResult.Options.Command is JiraCommandKind.CreateCard)
+            {
+                var card = await jiraBoardApplicationService.CreateCardAsync(
+                    parseResult.Options.CardCreation!, cancellationToken);
+                await JiraCreatedCardOutputWriter.WriteAsync(card, parseResult.Options.OutputFormat, standardOutput);
+                return 0;
+            }
+
+            if (parseResult.Options.Command is JiraCommandKind.ListBoardCards)
+            {
+                var query = new JiraBoardCardQuery(
+                    parseResult.Options.BoardId!.Value,
+                    parseResult.Options.Assignee!,
+                    parseResult.Options.Status,
+                    parseResult.Options.Sprint);
+                var cards = await jiraBoardApplicationService.ListCardsAsync(query, cancellationToken);
+                await JiraBoardCardOutputWriter.WriteAsync(cards, parseResult.Options.OutputFormat, standardOutput);
+                return 0;
+            }
+
             var issue = await jiraIssueApplicationService.GetIssueAsync(issueKey!, cancellationToken);
             await JiraIssueOutputWriter.WriteAsync(issue, parseResult.Options.OutputFormat, standardOutput);
             return 0;
@@ -327,6 +375,17 @@ public static class CliApplication
         };
     }
 
+    private static string GetJiraHelpText(JiraCommandKind? command)
+    {
+        return command switch
+        {
+            JiraCommandKind.GetIssue => GetJiraIssueHelpText,
+            JiraCommandKind.ListBoardCards => GetJiraListBoardCardsHelpText,
+            JiraCommandKind.CreateCard => GetJiraCreateCardHelpText,
+            _ => JiraGeneralHelpText
+        };
+    }
+
     private const string GeneralHelpText = """
         atlascli
 
@@ -340,6 +399,8 @@ public static class CliApplication
           bb-get-pr-diff       Le o diff unificado de um pull request.
           bb-get-pr-pipeline-log Le o log do pipeline referenciado no PR, do ultimo pipeline do commit ou de um build especifico.
           jira-get-issue       Le o conteudo de um card Jira, incluindo comentarios e anexos.
+          jira-list-board-cards Lista os cards de um board associados a um usuario.
+          jira-create-card     Cria um card em uma sprint de um board Jira.
 
         Formas equivalentes:
           atlascli bb-get-pr-comments ...
@@ -355,6 +416,8 @@ public static class CliApplication
           atlascli bb-get-pr-diff --help
           atlascli bb-get-pr-pipeline-log --help
           atlascli jira-get-issue --help
+          atlascli jira-list-board-cards --help
+          atlascli jira-create-card --help
 
         Opcoes comuns:
           --repo <workspace/repositorio>  Repositorio quando --pr recebe apenas o numero.
@@ -362,6 +425,20 @@ public static class CliApplication
           --url <url-do-pr>               Alias explicito para URL do PR.
           --output <table|json>           Formato de saida. Padrao: table.
           --help, -h                      Mostra ajuda.
+        """;
+
+    private const string JiraGeneralHelpText = """
+        atlascli jira
+
+        Comandos:
+          jira-get-issue          Le o conteudo de um card Jira.
+          jira-list-board-cards   Lista os cards de um board associados a um usuario.
+          jira-create-card        Cria um card em uma sprint de um board Jira.
+
+        Ajuda por comando:
+          atlascli jira-get-issue --help
+          atlascli jira-list-board-cards --help
+          atlascli jira-create-card --help
         """;
 
     private const string GetJiraIssueHelpText = """
@@ -388,6 +465,56 @@ public static class CliApplication
 
         Observacao:
           A saida lista os anexos e suas URLs de conteudo. O download dos arquivos nao e realizado por este comando.
+        """;
+
+    private const string GetJiraListBoardCardsHelpText = """
+        jira-list-board-cards
+
+        Lista todos os cards de um board associados a um usuario.
+
+        Uso:
+          atlascli jira-list-board-cards --board-id <id-do-board> --assignee <usuario> [--status <status>] [--sprint <nome-ou-id>] [--output table|json]
+          atlascli jira list-board-cards --board-id <id-do-board> --assignee <usuario> [--status <status>] [--sprint <nome-ou-id>] [--output table|json]
+
+        Opcoes:
+          --board-id <id-do-board>       Identificador numerico do board.
+          --assignee <usuario>           Nome completo, account ID, email ou currentUser().
+          --status <status>              Filtra pelo status do card.
+          --sprint <nome-ou-id>          Filtra pelo nome ou identificador da sprint.
+          --output <table|json>           Formato de saida. Padrao: table.
+
+        Variaveis:
+          JIRA_BASE_URL
+          JIRA_EMAIL
+          JIRA_BOARD_API_TOKEN
+
+        Permissoes recomendadas:
+          read:board-scope:jira-software
+          read:issue-details:jira
+
+        Exemplo:
+          atlascli jira-list-board-cards --board-id 45 --assignee "usuario@empresa.com" --output json
+        """;
+
+    private const string GetJiraCreateCardHelpText = """
+        jira-create-card
+
+        Cria um card em uma sprint ativa ou futura do board informado.
+
+        Uso:
+          atlascli jira-create-card --board-id <id> --sprint-id <id> --project <chave> --issue-type <nome-ou-id> --summary <titulo> [--description <texto>] [--output table|json]
+          atlascli jira create-card --board-id <id> --sprint-id <id> --project <chave> --issue-type <nome-ou-id> --summary <titulo> [--description <texto>] [--output table|json]
+
+        Variaveis:
+          JIRA_BASE_URL
+          JIRA_EMAIL
+          JIRA_CREATE_CARD_API_TOKEN       Token com acesso de leitura e escrita.
+
+        Use um projeto e um tipo de card que atendam ao filtro do board.
+        O campo Sprint precisa estar disponivel na tela de criacao do projeto e do tipo informados.
+
+        Exemplo:
+          atlascli jira-create-card --board-id 45 --sprint-id 123 --project DYN --issue-type Task --summary "Revisar importacao"
         """;
 
     private const string GetCommentsHelpText = """
@@ -679,6 +806,25 @@ public static class CliApplication
         }
 
         issueKey = value;
+        baseUrl = configuredUri;
+        return true;
+    }
+
+    private static bool TryResolveJiraBaseUrl(
+        string? configuredBaseUrl,
+        out Uri? baseUrl,
+        out string? error)
+    {
+        baseUrl = null;
+        error = null;
+
+        if (!Uri.TryCreate(configuredBaseUrl, UriKind.Absolute, out var configuredUri)
+            || configuredUri.Scheme is not ("https" or "http"))
+        {
+            error = "Configure JIRA_BASE_URL com a URL do Jira, por exemplo https://empresa.atlassian.net.";
+            return false;
+        }
+
         baseUrl = configuredUri;
         return true;
     }

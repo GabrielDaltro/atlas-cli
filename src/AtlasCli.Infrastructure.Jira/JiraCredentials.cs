@@ -4,6 +4,10 @@ namespace AtlasCli.Infrastructure.Jira;
 
 public sealed record JiraCredentials(string Email, string ApiToken)
 {
+    public const string IssueApiTokenEnvironmentVariable = "JIRA_API_TOKEN";
+    public const string BoardApiTokenEnvironmentVariable = "JIRA_BOARD_API_TOKEN";
+    public const string CreateCardApiTokenEnvironmentVariable = "JIRA_CREATE_CARD_API_TOKEN";
+
     public string ToBasicAuthenticationParameter()
     {
         return Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Email}:{ApiToken}"));
@@ -11,11 +15,12 @@ public sealed record JiraCredentials(string Email, string ApiToken)
 
     public static bool TryFromEnvironment(
         Func<string, string?> getEnvironmentVariable,
+        string apiTokenEnvironmentVariable,
         out JiraCredentials? credentials,
         out string? errorMessage)
     {
         var email = getEnvironmentVariable("JIRA_EMAIL");
-        var apiToken = getEnvironmentVariable("JIRA_API_TOKEN");
+        var apiToken = getEnvironmentVariable(apiTokenEnvironmentVariable);
 
         credentials = null;
         errorMessage = null;
@@ -28,7 +33,8 @@ public sealed record JiraCredentials(string Email, string ApiToken)
 
         if (string.IsNullOrWhiteSpace(apiToken))
         {
-            errorMessage = "Configure JIRA_API_TOKEN com um API token que tenha acesso de leitura ao card.";
+            var access = apiTokenEnvironmentVariable == CreateCardApiTokenEnvironmentVariable ? "leitura e escrita" : "leitura";
+            errorMessage = $"Configure {apiTokenEnvironmentVariable} com um API token de {access} do Jira.";
             return false;
         }
 
